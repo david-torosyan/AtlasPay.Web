@@ -2,6 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAuth } from 'react-oidc-context'
 import { createApi } from './api'
 import type { Account, AtlasUser, PublicConfig, Transaction } from './types'
+import { createLogger, describeError } from './logger'
+
+const log = createLogger('state')
 
 interface AtlasState {
   accounts: Account[]
@@ -88,6 +91,7 @@ export function AtlasStateProvider({
       setTransactionErrors(nextTransactionErrors)
     } catch (reason) {
       if (version !== requestVersion.current) return
+      log.error(`Workspace data refresh failed: ${describeError(reason)}`)
       setError(reason instanceof Error ? reason.message : 'AtlasPay data could not be loaded.')
     } finally {
       if (version === requestVersion.current) {

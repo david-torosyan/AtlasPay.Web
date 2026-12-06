@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { AuthProvider, type AuthProviderProps } from 'react-oidc-context'
-import { InMemoryWebStorage, WebStorageStateStore } from 'oidc-client-ts'
+import { InMemoryWebStorage, Log, WebStorageStateStore } from 'oidc-client-ts'
 import App from './App'
 import { loadConfig } from './config'
 import type { PublicConfig } from './types'
@@ -10,13 +10,31 @@ import './styles.css'
 import './studio.css'
 import { oidcStatePrefix, returnPath } from './session'
 import { AppearanceProvider } from './appearance'
+import { createLogger, describeError } from './logger'
+
+const log = createLogger('bootstrap')
+
+// Surface every oidc-client-ts internal step (metadata discovery, redirects, token exchange).
+Log.setLogger(console)
+Log.setLevel(Log.INFO)
+
+// Sign-in buttons fire async redirects; a swallowed rejection must still reach the console.
+window.addEventListener('unhandledrejection', (event) => {
+  log.error(`Unhandled promise rejection: ${describeError(event.reason)}`, event.reason)
+})
+window.addEventListener('error', (event) => {
+  log.error(`Uncaught error: ${event.message} (${event.filename}:${event.lineno})`)
+})
 
 function Bootstrap() {
   const [config, setConfig] = useState<PublicConfig>()
   const [error, setError] = useState<string>()
 
   useEffect(() => {
-    loadConfig().then(setConfig).catch((reason: Error) => setError(reason.message))
+    loadConfig().then(setConfig).catch((reason: Error) => {
+      log.error(`Bootstrap aborted: ${reason.message}`)
+      setError(reason.message)
+    })
   }, [])
 
   if (error) return <div className="boot-error"><h1>AtlasPay is unavailable</h1><p>{error}</p></div>
@@ -38,8 +56,23 @@ function Bootstrap() {
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
     onSigninCallback: (user) => {
       const state = user?.state as { returnUrl?: unknown } | undefined
-      window.history.replaceState({}, document.title, returnPath(state?.returnUrl))
+      const target = returnPath(state?.returnUrl)
+      log.info(`Sign-in callback completed. authenticated=${Boolean(user)} returnUrl=${target}`)
+      window.history.replaceState({}, document.title, target)
     },
+  }
+
+  log.info('Mounting AuthProvider.', {
+    authority: oidcConfig.authority,
+    clientId: oidcConfig.client_id,
+    redirectUri: oidcConfig.redirect_uri,
+    silentRedirectUri: oidcConfig.silent_redirect_uri,
+    scope: oidcConfig.scope,
+  })
+  if (!(config.scope ?? '').split(' ').includes('openid')) {
+    log.error(
+      `Keycloak scope configuration is invalid: "${config.scope}". Sign-in cannot complete without the 'openid' scope. ` +
+      `Set AtlasPay__Keycloak__Scopes (e.g. "openid profile email") on the web server.`)
   }
 
   return (

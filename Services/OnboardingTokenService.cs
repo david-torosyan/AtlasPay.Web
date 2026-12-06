@@ -7,7 +7,8 @@ namespace AtlasPay.WebApplication.Services;
 
 public sealed class OnboardingTokenService(
     IHttpClientFactory httpClientFactory,
-    IOptions<AtlasPayOptions> options)
+    IOptions<AtlasPayOptions> options,
+    ILogger<OnboardingTokenService> logger)
 {
     private readonly AtlasPayOptions _options = options.Value;
     private readonly SemaphoreSlim _lock = new(1, 1);
@@ -32,16 +33,44 @@ public sealed class OnboardingTokenService(
                 ["client_secret"] = _options.Keycloak.OnboardingClientSecret
             });
 
-            using var response = await httpClientFactory.CreateClient()
-                .PostAsync(_options.Keycloak.TokenEndpoint, content, ct);
-            response.EnsureSuccessStatusCode();
+            logger.LogInformation(
+                "Requesting an onboarding service token from {TokenEndpoint} for client {ClientId}.",
+                _options.Keycloak.TokenEndpoint, _options.Keycloak.OnboardingClientId);
 
-            var token = await response.Content.ReadFromJsonAsync<TokenResponse>(cancellationToken: ct)
-                ?? throw new InvalidOperationException("Keycloak returned an empty token response.");
+            HttpResponseMessage response;
+            try
+            {
+                response = await httpClientFactory.CreateClient()
+                    .PostAsync(_options.Keycloak.TokenEndpoint, content, ct);
+            }
+            catch (HttpRequestException exception)
+            {
+                logger.LogError(exception,
+                    "Keycloak token endpoint {TokenEndpoint} is unreachable: {Reason}",
+                    _options.Keycloak.TokenEndpoint, exception.Message);
+                throw;
+            }
 
-            _accessToken = token.AccessToken;
-            _expiresAt = DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn);
-            return _accessToken;
+            using (response)
+            {
+                if (!response.IsSuccessStatusCode)
+                {
+                    var body = await response.Content.ReadAsStringAsync(ct);
+                    logger.LogError(
+                        "Keycloak token request failed with HTTP {StatusCode}: {Body}",
+                        (int)response.StatusCode, string.IsNullOrWhiteSpace(body) ? response.ReasonPhrase : body);
+                    response.EnsureSuccessStatusCode();
+                }
+
+                var token = await response.Content.ReadFromJsonAsync<TokenResponse>(cancellationToken: ct)
+                    ?? throw new InvalidOperationException("Keycloak returned an empty token response.");
+
+                _accessToken = token.AccessToken;
+                _expiresAt = DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn);
+                logger.LogInformation(
+                    "Onboarding service token acquired; expires at {ExpiresAt:u}.", _expiresAt);
+                return _accessToken;
+            }
         }
         finally
         {

@@ -1,4 +1,7 @@
 import type { AuthContextProps } from 'react-oidc-context'
+import { createLogger, describeError } from './logger'
+
+const log = createLogger('session')
 
 export const oidcStatePrefix = 'atlaspay.oidc.'
 const signedOutKey = 'atlaspay.signed-out'
@@ -23,18 +26,34 @@ export function wasSignedOut() {
 }
 
 export async function signIn(auth: AuthContextProps, path = currentPath()) {
-  window.sessionStorage.removeItem(signedOutKey)
-  await auth.clearStaleState()
-  await auth.signinRedirect({ prompt: 'login', max_age: 0, state: { returnUrl: returnPath(path) } })
+  const returnUrl = returnPath(path)
+  log.info(`Sign-in requested. returnUrl=${returnUrl}`)
+  try {
+    window.sessionStorage.removeItem(signedOutKey)
+    await auth.clearStaleState()
+    log.info('Stale OIDC state cleared; redirecting to the identity provider…')
+    await auth.signinRedirect({ prompt: 'login', max_age: 0, state: { returnUrl } })
+    log.info('signinRedirect initiated; the browser should now navigate to Keycloak.')
+  } catch (reason) {
+    log.error(`Sign-in redirect failed before leaving the app: ${describeError(reason)}`, reason)
+    throw reason
+  }
 }
 
 export async function signOut(auth: AuthContextProps, redirectUrl: string) {
-  const idToken = auth.user?.id_token
-  window.sessionStorage.setItem(signedOutKey, 'true')
-  auth.stopSilentRenew()
-  await auth.removeUser()
-  // Only transient AtlasPay OAuth state is stored; credentials and banking data stay in memory.
-  Object.keys(window.sessionStorage).filter((key) => key.startsWith(oidcStatePrefix))
-    .forEach((key) => window.sessionStorage.removeItem(key))
-  await auth.signoutRedirect({ id_token_hint: idToken, post_logout_redirect_uri: redirectUrl })
+  log.info(`Sign-out requested. postLogoutRedirectUrl=${redirectUrl}`)
+  try {
+    const idToken = auth.user?.id_token
+    window.sessionStorage.setItem(signedOutKey, 'true')
+    auth.stopSilentRenew()
+    await auth.removeUser()
+    // Only transient AtlasPay OAuth state is stored; credentials and banking data stay in memory.
+    Object.keys(window.sessionStorage).filter((key) => key.startsWith(oidcStatePrefix))
+      .forEach((key) => window.sessionStorage.removeItem(key))
+    log.info('Local session cleared; redirecting to the identity provider for logout…')
+    await auth.signoutRedirect({ id_token_hint: idToken, post_logout_redirect_uri: redirectUrl })
+  } catch (reason) {
+    log.error(`Sign-out redirect failed: ${describeError(reason)}`, reason)
+    throw reason
+  }
 }

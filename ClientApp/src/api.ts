@@ -10,6 +10,9 @@ import type {
   PublicConfig,
   TransactionPage,
 } from './types'
+import { createLogger, describeError } from './logger'
+
+const log = createLogger('api')
 
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number) {
@@ -18,14 +21,21 @@ export class ApiError extends Error {
 }
 
 async function request<T>(url: string, token: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      ...init?.headers,
-    },
-  })
+  const method = init?.method ?? 'GET'
+  let response: Response
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+        ...init?.headers,
+      },
+    })
+  } catch (reason) {
+    log.error(`${method} ${url} failed before reaching the server: ${describeError(reason)}`)
+    throw reason
+  }
 
   if (!response.ok) {
     const body = await response.text()
@@ -36,6 +46,7 @@ async function request<T>(url: string, token: string, init?: RequestInit): Promi
     } catch {
       // Preserve the upstream text when it is not ProblemDetails JSON.
     }
+    log.error(`${method} ${url} responded with HTTP ${response.status}: ${message}`)
     throw new ApiError(message, response.status)
   }
 
@@ -176,14 +187,24 @@ export async function registerUser(input: {
   lastName: string
   email: string
 }) {
-  const response = await fetch('/api/registration', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  })
+  log.info('Submitting registration to /api/registration…')
+  let response: Response
+  try {
+    response = await fetch('/api/registration', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+  } catch (reason) {
+    log.error(`POST /api/registration failed before reaching the server: ${describeError(reason)}`)
+    throw reason
+  }
   if (!response.ok) {
     const problem = (await response.json()) as { title?: string; detail?: string }
-    throw new ApiError(problem.detail || problem.title || 'Registration failed.', response.status)
+    const message = problem.detail || problem.title || 'Registration failed.'
+    log.error(`POST /api/registration responded with HTTP ${response.status}: ${message}`)
+    throw new ApiError(message, response.status)
   }
+  log.info('Registration completed successfully.')
   return (await response.json()) as { userId: string; customerId: string; email: string }
 }
