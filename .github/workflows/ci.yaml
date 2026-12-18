@@ -1,0 +1,74 @@
+name: Web CI
+
+on:
+  push:
+    branches:
+    - main
+
+  pull_request:
+    branches:
+    - main
+
+  workflow_dispatch:
+
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-backend:
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/dotnet10-build.yaml@dc46709a900065738c88ae5acd6ac67c634764a3
+
+    with:
+      application-name: Web Backend
+      solution-file: AtlasPay.WebApplication.csproj
+      build-configuration: Release
+
+  build-frontend:
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/node-build.yaml@NODE_BUILD_SHA
+
+    with:
+      application-name: Web Frontend
+      node-version: '24'
+      working-directory: ClientApp
+
+  docker:
+    needs: [ build-backend, build-frontend ]
+
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/docker-publish.yaml@0d0c51e884517aa90ad94357b788c9ad43a9fec7
+
+    with:
+      dockerfile-location: Dockerfile
+      image-name: atlaspay-web
+      registry-username: ${{ vars.DOCKERHUB_USERNAME }}
+      publish-image: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  delivery:
+    needs: docker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/gitops-delivery.yaml@GITOPS_DELIVERY_SHA
+
+    with:
+      project-name: Web
+      gitops-app-client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+      repository-owner: ${{ github.repository_owner }}
+      repository-name: AtlasPay.k8s
+      file-location: charts/web/values.yaml
+      image-updates: |
+        [
+          {
+            "path": ".image.digest",
+            "digest": "${{ needs.docker.outputs.digest }}"
+          }
+        ]
+
+    secrets:
+      GITOPS_APP_PRIVATE_KEY: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
