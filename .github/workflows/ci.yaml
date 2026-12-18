@@ -29,7 +29,7 @@ jobs:
       build-configuration: Release
 
   build-frontend:
-    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/node-build.yaml@NODE_BUILD_SHA
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/node-build.yaml@61fc607c0c15e957fbce26e97c462fa469c4fd8e
 
     with:
       application-name: Web Frontend
