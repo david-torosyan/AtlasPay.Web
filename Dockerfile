@@ -10,7 +10,7 @@ RUN npm run build
 
 
 # .NET build stage
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
 WORKDIR /src
 
 COPY AtlasPay.WebApplication.csproj ./
