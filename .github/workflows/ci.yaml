@@ -54,7 +54,7 @@ jobs:
     needs: docker
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
-    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/gitops-delivery.yaml@GITOPS_DELIVERY_SHA
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/gitops-delivery.yaml@8e699e42e5441ce3c883c5bd64dc77904c3a421e
 
     with:
       project-name: Web
