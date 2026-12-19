@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHealthChecks();
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 
@@ -122,6 +123,7 @@ app.Logger.LogInformation(
     atlasPay.Application.PublicOrigin, atlasPay.Application.RedirectUrl,
     atlasPay.Application.SilentRedirectUrl, atlasPay.Application.PostLogoutRedirectUrl);
 
+app.UseHealthChecks("/health");
 app.UseExceptionHandler();
 app.UseCors();
 app.UseDefaultFiles();
