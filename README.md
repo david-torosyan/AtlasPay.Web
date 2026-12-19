@@ -8,7 +8,6 @@ AtlasPay's React + TypeScript customer banking application, hosted by a minimal 
 - The browser forwards the signed-in user's access token to Finance and Notification through same-origin BFF gateways.
 - Registration is the only service-authenticated browser workflow. The BFF obtains an onboarding `client_credentials` token, calls Identity registration, and requests the existing Keycloak activation email.
 - The onboarding client secret stays in server-side configuration and is never returned by `/api/config` or included in the React build.
-- Non-secret application settings are centralized in `appsettings.json`; secrets are supplied through local environment variables or another ASP.NET Core configuration provider.
 
 ## Keycloak client expectations
 
@@ -25,16 +24,17 @@ The confidential `atlaspay-onboarding-service` client must have the Identity API
 
 ## Run locally
 
-Start Keycloak, Mailpit, the databases, Kafka, and the Identity, Finance, and Notification APIs on the URLs in `appsettings.json`. Set the onboarding client secret for the current PowerShell session, then run the application:
+Edit `appsettings.Development.json` in the project root to change the local listener, API URLs, Keycloak settings, or redirect URLs. The launcher runs ASP.NET Core in Development so it loads this file automatically.
+
+Start Keycloak and the Identity, Finance and Notification services with their dependencies separately. Use Node.js 22 or newer and .NET 10. The local ports match the parent compose.yaml. Provide ONBOARDING_CLIENT_SECRET in ../.env or set AtlasPay__Keycloak__OnboardingClientSecret in the environment.
+
+From the AtlasPay.Web root in Windows PowerShell, run
 
 ```powershell
-$env:AtlasPay__Keycloak__OnboardingClientSecret = '<local Keycloak client secret>'
-cd AtlasPay.WebApplication\ClientApp
-npm install
-npm run build
-cd ..
-dotnet run
+.\start.ps1
 ```
+
+The script installs missing UI dependencies on first run, builds React and starts ASP.NET Core to serve both the UI and API. Press Ctrl+C to stop.
 
 Open `http://localhost:5190`. Activation emails can be viewed in Mailpit at `http://localhost:8025`.
 

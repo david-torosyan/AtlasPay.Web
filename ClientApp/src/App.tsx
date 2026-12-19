@@ -1,3 +1,4 @@
+import { Logo } from './components/Logo'
 import { LoaderCircle } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from 'react-oidc-context'
@@ -19,7 +20,7 @@ const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => 
 const RegisterPage = lazy(() => import('./pages/RegisterPage').then((module) => ({ default: module.RegisterPage })))
 
 function RouteLoader() {
-  return <div className="app-loader"><LoaderCircle className="spin" /><p>Opening your workspace…</p></div>
+  return <div className="app-loader" role="status"><Logo /><LoaderCircle className="spin" /><p>Opening your workspace…</p></div>
 }
 
 function SessionRecovery() {
@@ -83,7 +84,7 @@ function AuthCallback() {
   if (auth.error) {
     log.error(`Sign-in callback failed: ${describeError(auth.error)}`, auth.error)
     return (
-      <div className="boot-error">
+      <div className="boot-error"><Logo />
         <h1>Sign-in could not be completed</h1>
         <p>{auth.error.message}</p>
         <button className="button primary" onClick={() => void retry()}>Start a new sign-in</button>
@@ -100,7 +101,7 @@ function AuthCallback() {
   if (!auth.isLoading && !auth.activeNavigator) {
     log.warn('Auth callback reached without a pending sign-in (expired or missing OIDC state).')
     return (
-      <div className="boot-error">
+      <div className="boot-error"><Logo />
         <h1>Your sign-in session expired</h1>
         <p>AtlasPay could not finish the previous request. Start a new secure sign-in.</p>
         <button className="button primary" onClick={() => void retry()}>Sign in again</button>
@@ -108,7 +109,7 @@ function AuthCallback() {
     )
   }
 
-  return <div className="app-loader"><LoaderCircle className="spin" /><p>Completing sign-in…</p></div>
+  return <div className="app-loader" role="status"><Logo /><LoaderCircle className="spin" /><p>Completing sign-in…</p></div>
 }
 
 function Protected({ config }: { config: PublicConfig }) {
@@ -117,8 +118,8 @@ function Protected({ config }: { config: PublicConfig }) {
   useEffect(() => {
     if (showSignInPrompt) routeLog.warn(`Unauthenticated visit to protected route ${location.pathname}; showing the sign-in prompt.`)
   }, [showSignInPrompt, location.pathname])
-  if (auth.isLoading || (auth.activeNavigator && auth.activeNavigator !== 'signinSilent')) return <div className="app-loader"><span className="brand-mark">A</span><LoaderCircle className="spin" /><p>Securing your session…</p></div>
-  if (!auth.isAuthenticated) return <div className="boot-error"><span className="brand-mark">A</span><h1>Welcome back</h1><p>Sign in securely to continue where you left off.</p><button className="button primary" onClick={() => void signIn(auth, `${location.pathname}${location.search}${location.hash}`)}>Sign in to continue</button></div>
+  if (auth.isLoading || (auth.activeNavigator && auth.activeNavigator !== 'signinSilent')) return <div className="app-loader" role="status"><Logo /><LoaderCircle className="spin" /><p>Securing your session…</p></div>
+  if (!auth.isAuthenticated) return <div className="boot-error"><Logo /><h1>Welcome back</h1><p>Sign in securely to continue where you left off.</p><button className="button primary" onClick={() => void signIn(auth, `${location.pathname}${location.search}${location.hash}`)}>Sign in to continue</button></div>
   return <AtlasStateProvider config={config}><Suspense fallback={<RouteLoader />}><Routes><Route element={<Shell config={config} />}><Route index element={<Navigate to="/dashboard" replace />} /><Route path="dashboard" element={<DashboardPage config={config} />} /><Route path="accounts" element={<AccountsPage config={config} />} /><Route path="payments" element={<PaymentsPage config={config} />} /><Route path="notifications" element={<NotificationsPage config={config} />} /></Route></Routes></Suspense></AtlasStateProvider>
 }
 

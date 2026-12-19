@@ -1,3 +1,4 @@
+import { Logo } from './components/Logo'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
@@ -8,6 +9,8 @@ import { loadConfig } from './config'
 import type { PublicConfig } from './types'
 import './styles.css'
 import './studio.css'
+import './workspace.css'
+import './controls.css'
 import { oidcStatePrefix, returnPath } from './session'
 import { AppearanceProvider } from './appearance'
 import { createLogger, describeError } from './logger'
@@ -37,8 +40,8 @@ function Bootstrap() {
     })
   }, [])
 
-  if (error) return <div className="boot-error"><h1>AtlasPay is unavailable</h1><p>{error}</p></div>
-  if (!config) return <div className="app-loader"><span className="brand-mark">A</span><p>Opening AtlasPay…</p></div>
+  if (error) return <div className="boot-error"><Logo /><h1>AtlasPay is unavailable</h1><p>{error}</p><button className="button primary" onClick={()=>window.location.reload()}>Try again</button></div>
+  if (!config) return <div className="app-loader" role="status"><Logo /><p>Opening AtlasPay…</p></div>
 
   const oidcConfig: AuthProviderProps = {
     authority: config.authority,
@@ -78,10 +81,10 @@ function Bootstrap() {
   return (
     <AuthProvider {...oidcConfig}>
       <BrowserRouter>
-        <AppearanceProvider><App config={config} /></AppearanceProvider>
+        <App config={config} />
       </BrowserRouter>
     </AuthProvider>
   )
 }
 
-createRoot(document.getElementById('root')!).render(<Bootstrap />)
+createRoot(document.getElementById('root')!).render(<AppearanceProvider><Bootstrap /></AppearanceProvider>)

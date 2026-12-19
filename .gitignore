@@ -28,7 +28,6 @@ wwwroot/assets/
 wwwroot/index.html
 
 # Local configuration and secrets
-appsettings.Development.json
 appsettings.Local.json
 .env
 .env.*

@@ -1,3 +1,4 @@
+import { AppearanceControls } from '../components/WorkspaceTools'
 import { signIn } from '../session'
 import { Check, ChevronLeft, LoaderCircle, LockKeyhole, MailCheck } from 'lucide-react'
 import { FormEvent, useState } from 'react'
@@ -30,30 +31,117 @@ export function RegisterPage() {
 
   return (
     <div className="auth-page">
-      <section className="auth-aside">
+      <section className="auth-aside landscape">
         <Logo />
-        <div><span className="eyebrow light">Welcome to AtlasPay</span><h1>A better way to look after your money.</h1><p>Simple tools, clear information, and security that stays out of your way.</p></div>
-        <ul><li><Check /> Create accounts in AMD, USD, or EUR</li><li><Check /> Move money with real-time balances</li><li><Check /> Choose exactly which alerts you receive</li></ul>
-        <small><LockKeyhole /> Your sign-in is protected by Keycloak</small>
+        <div>
+          <span className="eyebrow light">Welcome to AtlasPay</span>
+          <p className="aside-title">Your money, in one place.</p>
+          <p>Manage your day-to-day banking with AtlasPay.</p>
+        </div>
+        <ul>
+          <li>
+            <Check /> Create accounts in AMD, USD, or EUR
+          </li>
+          <li>
+            <Check /> Review transfers before sending
+          </li>
+          <li>
+            <Check /> Choose exactly which alerts you receive
+          </li>
+        </ul>
+        <small>
+          <LockKeyhole /> Your sign-in is protected by Keycloak
+        </small>
       </section>
       <main className="auth-main">
-        <Link to="/" className="back-link"><ChevronLeft size={18} /> Back</Link>
+        <div className="auth-tools">
+          <Link to="/" className="back-link">
+            <ChevronLeft size={18} /> Back to home
+          </Link>
+          <AppearanceControls />
+        </div>
         {!registeredEmail ? (
           <div className="auth-card">
-            <span className="eyebrow">Personal banking</span><h2>Open your AtlasPay account</h2><p>Tell us a little about yourself. It only takes a minute.</p>
+            <span className="eyebrow">Personal banking</span>
+            <div className="auth-mobile-logo">
+              <Logo />
+            </div>
+            <h1>Open your AtlasPay account</h1>
+            <p>Enter your name and email to get started.</p>
             {error && <Notice>{error}</Notice>}
             <form onSubmit={submit}>
-              <div className="form-row"><label>First name<input required autoComplete="given-name" value={values.firstName} onChange={(e) => setValues({ ...values, firstName: e.target.value })} /></label><label>Last name<input required autoComplete="family-name" value={values.lastName} onChange={(e) => setValues({ ...values, lastName: e.target.value })} /></label></div>
-              <label>Email address<input required type="email" autoComplete="email" placeholder="you@example.com" value={values.email} onChange={(e) => setValues({ ...values, email: e.target.value })} /></label>
-              <p className="form-hint">We’ll email you a secure link to verify your address and choose a password.</p>
-              <button className="button primary full" disabled={submitting}>{submitting && <LoaderCircle className="spin" />} Create account</button>
+              <div className="form-row">
+                <label>
+                  First name
+                  <input
+                    required
+                    autoComplete="given-name"
+                    value={values.firstName}
+                    onChange={(e) => setValues({ ...values, firstName: e.target.value })}
+                  />
+                  <span className="validation-hint">Enter your first name.</span>
+                </label>
+                <label>
+                  Last name
+                  <input
+                    required
+                    autoComplete="family-name"
+                    value={values.lastName}
+                    onChange={(e) => setValues({ ...values, lastName: e.target.value })}
+                  />
+                  <span className="validation-hint">Enter your last name.</span>
+                </label>
+              </div>
+              <label>
+                Email address
+                <input
+                  aria-describedby="email-help"
+                  required
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={values.email}
+                  onChange={(e) => setValues({ ...values, email: e.target.value })}
+                />
+                <span className="validation-hint">Enter a valid email address.</span>
+              </label>
+              <p id="email-help" className="form-hint">
+                We’ll email you a secure link to verify your address and choose a password.
+              </p>
+              <button className="button primary full" disabled={submitting}>
+                {submitting ? (
+                  <>
+                    <LoaderCircle className="spin" size={18} /> Creating account…
+                  </>
+                ) : (
+                  'Create account'
+                )}
+              </button>
             </form>
-            <p className="auth-switch">Already activated? <button className="inline-button" onClick={() => void signIn(auth)}>Sign in</button></p>
+            <p className="auth-switch">
+              Already have an account?{' '}
+              <button className="inline-button" onClick={() => void signIn(auth)}>
+                Sign in
+              </button>
+            </p>
           </div>
         ) : (
-          <div className="auth-card activation-card">
-            <span className="activation-icon"><MailCheck /></span><span className="eyebrow">One more step</span><h2>Check your inbox</h2><p>We sent an activation link to <strong>{registeredEmail}</strong>. Verify your email and choose a password in Keycloak, then come back to sign in.</p>
-            <button className="button primary full" onClick={() => void signIn(auth)}>Continue to sign in</button><Link to="/" className="button ghost full">Return home</Link>
+          <div className="auth-card activation-card" role="status">
+            <span className="activation-icon">
+              <MailCheck />
+            </span>
+            <span className="eyebrow">One more step</span>
+            <h1>Check your inbox</h1>
+            <p>
+              We sent an activation link to <strong>{registeredEmail}</strong>. Verify your email and choose a
+              password in Keycloak, then come back to sign in.
+            </p>
+            <button className="button primary full" onClick={() => void signIn(auth)}>
+              Continue to sign in
+            </button>
+            <Link to="/" className="button ghost full">
+              Return home
+            </Link>
           </div>
         )}
       </main>
