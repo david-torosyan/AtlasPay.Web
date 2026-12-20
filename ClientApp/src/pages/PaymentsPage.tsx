@@ -28,6 +28,7 @@ export function PaymentsPage({ config }: { config: PublicConfig }) {
   const [fromId, setFromId] = useState(params.get('account') ?? '')
   const [toId, setToId] = useState('')
   const [amount, setAmount] = useState('')
+  const [formKey, setFormKey] = useState(0)
   const [busy, setBusy] = useState(false)
   const [review, setReview] = useState(false)
   const submitting = useRef(false)
@@ -94,6 +95,8 @@ export function PaymentsPage({ config }: { config: PublicConfig }) {
       setReview(false)
       setAmount('')
       setToId('')
+      // Remount the cleared fields to reset the browser's :user-invalid state.
+      setFormKey((key) => key + 1)
       await refresh()
       setMessage({
         type: 'success',
@@ -180,7 +183,7 @@ export function PaymentsPage({ config }: { config: PublicConfig }) {
                 Development funds are available only when Finance runs in Development.
               </Notice>
             )}
-            <form onSubmit={prepare}>
+            <form key={formKey} onSubmit={prepare}>
               <label>
                 {type === 'deposit' ? 'To your account' : 'From your account'}
                 <select value={fromId} onChange={(event) => setFromId(event.target.value)}>
