@@ -113,6 +113,8 @@ builder.Services
     .WithMetrics(metrics =>
     {
         metrics.AddAspNetCoreInstrumentation();
+        // The built-in HttpClient duration histogram includes request counts and error.type.
+        metrics.AddMeter("System.Net.Http");
         metrics.AddRuntimeInstrumentation();
 
         metrics.AddOtlpExporter(options =>
