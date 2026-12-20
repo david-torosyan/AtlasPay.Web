@@ -5,6 +5,7 @@ using System.Security.Claims;
 using AtlasPay.WebApplication.Configuration;
 using AtlasPay.WebApplication.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
@@ -244,37 +245,51 @@ static async Task<IResult> Proxy(
     if (context.Request.Headers.Authorization.Count > 0)
         request.Headers.TryAddWithoutValidation("Authorization", context.Request.Headers.Authorization.ToString());
 
-    if (context.Request.ContentLength > 0 || context.Request.Headers.ContainsKey("Transfer-Encoding"))
+    if (context.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
     {
         request.Content = new StreamContent(context.Request.Body);
         if (!string.IsNullOrWhiteSpace(context.Request.ContentType))
             request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(context.Request.ContentType);
     }
 
-    HttpResponseMessage response;
     try
     {
-        response = await clients.CreateClient().SendAsync(
-            request, HttpCompletionOption.ResponseHeadersRead, ct);
-    }
-    catch (HttpRequestException exception)
-    {
-        logger.LogError(exception, "Gateway could not reach the upstream service.");
-        return Results.Problem(statusCode: 502, title: "The upstream service is unreachable.", detail: exception.Message);
-    }
-
-    using (response)
-    {
+        using var client = clients.CreateClient();
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        var status = (int)response.StatusCode;
         if (!response.IsSuccessStatusCode)
-            logger.Log((int)response.StatusCode >= 500 ? LogLevel.Error : LogLevel.Warning,
-                "Gateway received HTTP {StatusCode} from upstream.", (int)response.StatusCode);
+            logger.Log(status >= 500 ? LogLevel.Error : LogLevel.Warning,
+                "Gateway received HTTP {StatusCode} from upstream.", status);
 
-        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
-        var contentType = response.Content.Headers.ContentType?.ToString() ?? "application/json";
-        context.Response.StatusCode = (int)response.StatusCode;
-        context.Response.ContentType = contentType;
-        await context.Response.Body.WriteAsync(bytes, ct);
+        context.Response.StatusCode = status;
+        // Kestrel rejects even a zero-byte write for bodyless responses.
+        if (HttpMethods.IsHead(context.Request.Method) || status is < 200 or 204 or 205 or 304)
+            return Results.Empty;
+
+        // Each transport owns its framing. Only copy the representation type.
+        context.Response.ContentType = response.Content.Headers.ContentType?.ToString() ?? "application/json";
+        await response.Content.CopyToAsync(context.Response.Body, ct);
         return Results.Empty;
+    }
+    catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException)
+    {
+        if (ct.IsCancellationRequested)
+        {
+            context.Abort();
+            return Results.Empty;
+        }
+
+        logger.LogError(error, "Gateway transfer failed.");
+        if (context.Response.HasStarted)
+        {
+            context.Abort();
+            return Results.Empty;
+        }
+
+        context.Response.Clear();
+        return error is OperationCanceledException
+            ? Results.Problem(statusCode: 504, title: "The upstream service timed out.")
+            : Results.Problem(statusCode: 502, title: "The upstream service is unreachable.");
     }
 }
 
