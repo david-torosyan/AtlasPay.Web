@@ -1,3 +1,6 @@
+using OpenTelemetry.Trace;
+using AtlasPay.Observability.Tracing;
+using AtlasPay.Web.Observability;
 using AtlasPay.Observability;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -72,10 +75,18 @@ builder.Services.AddHttpClient();
 builder.Services.AddSingleton<OnboardingTokenService>();
 builder.Services.AddProblemDetails();
 
-builder.Services
+const string serviceName = "web";
+var tracing = builder.Configuration.GetSection("Telemetry:Tracing");
+var enabled = tracing.GetValue<bool>("Enabled");
+var ratio = tracing.GetValue("SamplingRatio", 1.0);
+var endpoint = tracing["Endpoint"];
+
+// Exception events can contain database values, URLs and other private data.
+builder.Configuration["OTEL_SPAN_EVENT_COUNT_LIMIT"] = "0";
+var telemetry = builder.Services
     .AddOpenTelemetry()
     .ConfigureResource(resource =>
-        resource.AddService("atlaspay-web"))
+        resource.AddService(serviceName))
     .WithMetrics(metrics =>
     {
         metrics.AddAspNetCoreInstrumentation();
@@ -92,7 +103,31 @@ builder.Services
         });
     });
 
+if (enabled)
+{
+    telemetry.WithTracing(traces => traces
+        .AddAspNetCoreInstrumentation(options =>
+        {
+            options.Filter = context =>
+                !context.Request.Path.StartsWithSegments("/health") &&
+                !context.Request.Path.StartsWithSegments("/metrics") &&
+                !context.Request.Path.StartsWithSegments("/openapi") &&
+                (context.Request.Path.StartsWithSegments("/gateway") ||
+                 context.Request.Path.StartsWithSegments("/api"));
+        })
+        .AddHttpClientInstrumentation()
+        .AddProcessor(new TracePrivacyProcessor())
+        .AddAtlasPayTracing(
+            endpoint ?? throw new InvalidOperationException("Telemetry:Tracing:Endpoint is required."),
+            ratio, OtlpExportProtocol.HttpProtobuf));
+}
+
 var app = builder.Build();
+
+var destination = enabled ? new Uri(endpoint!) : null;
+app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Tracing").LogInformation(
+    $"Tracing enabled={enabled} service={serviceName} sampler=ParentBased(TraceIdRatioBased({ratio})) " +
+    $"protocol=http/protobuf destination={destination?.Host}:{destination?.Port}");
 
 var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
 var apiLogger = loggerFactory.CreateLogger("AtlasPay.Web.Api");
