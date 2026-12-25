@@ -15,13 +15,16 @@ on:
 permissions:
   contents: read
 
+env:
+  DEPLOYMENT_TIMEOUT_SECONDS: &deployment-timeout 600
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-backend:
-    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/dotnet10-build.yaml@dc46709a900065738c88ae5acd6ac67c634764a3
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/dotnet10-build.yaml@204b7ffd85ed0352e8bdb55a00433caa2e098d8d # v1.1.1
 
     with:
       application-name: Web Backend
@@ -29,7 +32,7 @@ jobs:
       build-configuration: Release
 
   build-frontend:
-    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/node-build.yaml@f4921949e230e40f84740926e3725725cd0e67f7
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/node-build.yaml@204b7ffd85ed0352e8bdb55a00433caa2e098d8d # v1.1.1
 
     with:
       application-name: Web Frontend
@@ -39,7 +42,7 @@ jobs:
   docker:
     needs: [ build-backend, build-frontend ]
 
-    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/docker-publish.yaml@0d0c51e884517aa90ad94357b788c9ad43a9fec7
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/docker-publish.yaml@204b7ffd85ed0352e8bdb55a00433caa2e098d8d # v1.1.1
 
     with:
       dockerfile-location: Dockerfile
@@ -54,7 +57,7 @@ jobs:
     needs: docker
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
-    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/gitops-delivery.yaml@8e699e42e5441ce3c883c5bd64dc77904c3a421e
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/gitops-delivery.yaml@204b7ffd85ed0352e8bdb55a00433caa2e098d8d # v1.1.1
 
     with:
       project-name: Web
@@ -69,6 +72,25 @@ jobs:
             "digest": "${{ needs.docker.outputs.digest }}"
           }
         ]
+
+    secrets:
+      GITOPS_APP_PRIVATE_KEY: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+
+  verification:
+    name: Verify Web deployment
+    needs: delivery
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/deployment-verification.yaml@204b7ffd85ed0352e8bdb55a00433caa2e098d8d # v1.1.1
+
+    with:
+      application-name: web
+      repository-owner: ${{ github.repository_owner }}
+      repository-name: AtlasPay.k8s
+      gitops-commit-sha: ${{ needs.delivery.outputs.commit-sha }}
+      gitops-app-client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+      timeout-seconds: *deployment-timeout
 
     secrets:
       GITOPS_APP_PRIVATE_KEY: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
