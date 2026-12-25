@@ -80,7 +80,7 @@ jobs:
     name: Verify Web deployment
     needs: delivery
 
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
     uses: david-torosyan/AtlasPay.Workflows/.github/workflows/deployment-verification.yaml@204b7ffd85ed0352e8bdb55a00433caa2e098d8d # v1.1.1
 
